@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lot Plan</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100vh;
+    background: #fff;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  #toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    background: #f5f5f5;
+    border-bottom: 1px solid #ddd;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  #toolbar button {
+    padding: 5px 12px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  #toolbar button:hover { background: #e8e8e8; }
+  #toolbar button.active { background: #007bff; color: #fff; border-color: #007bff; }
+  #toolbar button.active-del { background: #dc3545; color: #fff; border-color: #dc3545; }
+  #toolbar label { font-size: 13px; color: #444; }
+  #toolbar input[type="color"] {
+    padding: 1px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+    width: 32px; height: 26px;
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  .sep { width: 1px; height: 24px; background: #ccc; }
+  #fenceLength { font-weight: 600; color: #333; font-size: 14px; }
+  #estCost { font-weight: 600; color: #2a7a2a; font-size: 14px; }
+  #svg-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    width: 100%;
+    cursor: grab;
+  }
+  #svg-container.mode-draw { cursor: crosshair; }
+  #svg-container.mode-delete { cursor: default; }
+  #svg-container.panning { cursor: grabbing; }
+  #svg-container svg { display: block; max-width: 100%; max-height: 100%; }
+  #status-bar {
+    padding: 5px 16px;
+    background: #f5f5f5;
+    border-top: 1px solid #ddd;
+    width: 100%;
+    font-size: 12px;
+    color: #666;
+  }
+  #help-panel {
+    position: fixed;
+    top: 46px;
+    left: 12px;
+    background: rgba(0,0,0,0.72);
+    color: #eee;
+    font-size: 11.5px;
+    line-height: 1.55;
+    padding: 10px 14px;
+    border-radius: 6px;
+    pointer-events: none;
+    max-width: 240px;
+    z-index: 10;
+  }
+  #help-panel .help-title {
+    font-weight: 700;
+    font-size: 12px;
+    color: #fff;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(255,255,255,0.25);
+    padding-bottom: 4px;
+  }
+  #help-panel .help-section {
+    margin-bottom: 5px;
+  }
+  #help-panel .help-section:last-child {
+    margin-bottom: 0;
+  }
+  #help-panel .help-heading {
+    font-weight: 600;
+    color: #8cf;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    margin-bottom: 1px;
+  }
+  #help-panel kbd {
+    background: rgba(255,255,255,0.15);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-family: inherit;
+    font-size: 10.5px;
+  }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <span id="fenceLength">Total Fence: 0.0'</span>
+  <span id="estCost">Est. Cost: $0.00</span>
+  <div class="sep"></div>
+  <button id="addLineBtn" onclick="toggleDrawMode()">Add Line</button>
+  <button id="editLineBtn" onclick="toggleEditMode()">Edit Lines</button>
+  <button id="delLineBtn" onclick="toggleDeleteMode()">Delete Line</button>
+  <div class="sep"></div>
+  <label>Color:
+    <input type="color" id="lineColor" value="#ff0000">
+  </label>
+  <div class="sep"></div>
+  <button onclick="downloadPlan()">Download Plan</button>
+</div>
+
+<div id="svg-container">
+<svg id="planSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5500 5500" width="5500" height="5500" font-family="'Segoe UI', Arial, sans-serif">
+
+  <!-- Translate all content to center of 5500x5500 canvas -->
+  <g transform="translate(2470, 2385)">
+
+  <!--
+    Coordinates (feet, origin bottom-left):
+    A: (0, 0)
+    B: (0, 59.78)
+    C: (39.34, 59.78)
+    D: (39.34, 77.32)   - adjusted 17.54' to close
+    E: (66.00, 77.32)
+    F: (66.00, 0)
+
+    Scale: 1 ft = 5.5 px
+    Left margin: 80px, Bottom baseline: y=510
+
+    Pixel positions (y_svg = 510 - ft*5.5):
+    A: (80, 510)
+    B: (80, 181)
+    C: (296, 181)
+    D: (296, 85)
+    E: (443, 85)
+    F: (443, 510)
+  -->
+
+  <!-- LOT OUTLINE -->
+  <polygon
+    points="80,510 80,181 296,181 296,85 443,85 443,510"
+    fill="none" stroke="#000" stroke-width="2.5" stroke-linejoin="miter"/>
+
+  <!-- Corner dots -->
+  <circle cx="80" cy="510" r="3.5" fill="#000"/>
+  <circle cx="80" cy="181" r="3.5" fill="#000"/>
+  <circle cx="296" cy="181" r="3.5" fill="#000"/>
+  <circle cx="296" cy="85" r="3.5" fill="#000"/>
+  <circle cx="443" cy="85" r="3.5" fill="#000"/>
+  <circle cx="443" cy="510" r="3.5" fill="#000"/>
+
+  <!-- DIMENSION LABELS -->
+
+  <!-- Left side: 59.8' -->
+  <text x="55" y="350" text-anchor="middle" font-size="14" fill="#222" font-weight="500" transform="rotate(-90, 55, 350)">59.8'</text>
+
+  <!-- Top-left horizontal: 39.3' -->
+  <text x="188" y="171" text-anchor="middle" font-size="14" fill="#222" font-weight="500">39.3'</text>
+
+  <!-- Step vertical: 17.5' -->
+  <text x="274" y="135" text-anchor="middle" font-size="14" fill="#222" font-weight="500" transform="rotate(-90, 274, 135)">17.5'</text>
+
+  <!-- Top-right horizontal: 26.7' -->
+  <text x="370" y="75" text-anchor="middle" font-size="14" fill="#222" font-weight="500">26.7'</text>
+
+  <!-- Right side: 77.3' -->
+  <text x="468" y="300" text-anchor="middle" font-size="14" fill="#222" font-weight="500" transform="rotate(90, 468, 300)">77.3'</text>
+
+  <!-- Bottom: 66.0' -->
+  <text x="262" y="527" text-anchor="middle" font-size="14" fill="#222" font-weight="500">66.0'</text>
+
+  <!-- BUILDING OUTLINE -->
+  <!--
+    Building origin: 6' east, 7' north from corner A
+    Building size: 35' east x 45.8' north
+    Corners (feet): BL(6,7) BR(41,7) TR(41,52.8) TL(6,52.8)
+    Corners (px):   BL(113,471.5) BR(305.5,471.5) TR(305.5,219.6) TL(113,219.6)
+  -->
+  <rect x="113" y="219.6" width="192.5" height="251.9"
+        fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="6,3"/>
+
+  <!-- Building label -->
+  <text x="209.25" y="349" text-anchor="middle" font-size="13" fill="#444" font-weight="600">BUILDING</text>
+
+  <!-- Building dimensions -->
+  <!-- Left side: 45.8' -->
+  <text x="100" y="349" text-anchor="middle" font-size="12" fill="#555" font-weight="500" transform="rotate(-90, 100, 349)">45.8'</text>
+
+  <!-- Bottom: 35.0' -->
+  <text x="209.25" y="485" text-anchor="middle" font-size="12" fill="#555" font-weight="500">35.0'</text>
+
+  <!-- DRIVEWAY -->
+  <!--
+    East edge: x=62' (4' from east property line), px x=421
+    Top: y=50.8' (2' from building top corner), px y=230.6
+    West edge along building: x=41', px x=305.5, from y=50.8' to y=9' (2' from bottom corner)
+    Lower vertical at x=46' (px 333), 16' wide body, flares to 20' at alley
+    Inside fillet (2' radius) at building connection corner
+    Outside fillet (2' radius) at top-right corner
+    Outward flare fillets (2' radius) at alley connection
+  -->
+  <path d="M 305.5,230.6
+           L 410,230.6
+           Q 421,230.6 421,241.6
+           L 421,526.5
+           Q 421,537.5 432,537.5
+           L 322,537.5
+           Q 333,537.5 333,526.5
+           L 333,471.5
+           Q 333,460.5 322,460.5
+           L 305.5,460.5
+           Z"
+        fill="#e8e8e8" stroke="#666" stroke-width="1"/>
+
+  <!-- Driveway label -->
+  <text x="370" y="390" text-anchor="middle" font-size="11" fill="#666" font-weight="500"
+        transform="rotate(-90, 370, 390)">DRIVEWAY</text>
+
+  <!-- SETBACK DIMENSIONS (building edges to lot lines) -->
+
+  <!-- Left setback: 6.0' -->
+  <line x1="80" y1="445" x2="113" y2="445" stroke="#888" stroke-width="0.8"/>
+  <line x1="80" y1="439" x2="80" y2="451" stroke="#888" stroke-width="0.8"/>
+  <line x1="113" y1="439" x2="113" y2="451" stroke="#888" stroke-width="0.8"/>
+  <text x="96.5" y="439" text-anchor="middle" font-size="11" fill="#666">6.0'</text>
+
+  <!-- Bottom setback: 7.0' -->
+  <line x1="150" y1="471.5" x2="150" y2="510" stroke="#888" stroke-width="0.8"/>
+  <line x1="144" y1="471.5" x2="156" y2="471.5" stroke="#888" stroke-width="0.8"/>
+  <line x1="144" y1="510" x2="156" y2="510" stroke="#888" stroke-width="0.8"/>
+  <text x="163" y="495" text-anchor="start" font-size="11" fill="#666">7.0'</text>
+
+  <!-- Right setback: 25.0' -->
+  <line x1="305.5" y1="445" x2="443" y2="445" stroke="#888" stroke-width="0.8"/>
+  <line x1="305.5" y1="439" x2="305.5" y2="451" stroke="#888" stroke-width="0.8"/>
+  <line x1="443" y1="439" x2="443" y2="451" stroke="#888" stroke-width="0.8"/>
+  <text x="374.25" y="439" text-anchor="middle" font-size="11" fill="#666">25.0'</text>
+
+  <!-- Top setback: 7.0' -->
+  <line x1="180" y1="181" x2="180" y2="219.6" stroke="#888" stroke-width="0.8"/>
+  <line x1="174" y1="181" x2="186" y2="181" stroke="#888" stroke-width="0.8"/>
+  <line x1="174" y1="219.6" x2="186" y2="219.6" stroke="#888" stroke-width="0.8"/>
+  <text x="193" y="205" text-anchor="start" font-size="11" fill="#666">7.0'</text>
+
+  <!-- ALLEY (20' wide, north edge 5' south of lot bottom) -->
+  <!--
+    North edge: y=-5' -> y_svg=537.5
+    South edge: y=-25' -> y_svg=647.5
+  -->
+  <rect x="20" y="537.5" width="500" height="110" fill="#f0f0f0" stroke="#000" stroke-width="1.5"/>
+  <text x="262" y="597" text-anchor="middle" font-size="16" fill="#333" font-weight="600">ALLEY</text>
+
+  <!-- 5.0' gap between lot line and alley (moved to SW area) -->
+  <line x1="170" y1="510" x2="170" y2="537.5" stroke="#888" stroke-width="0.8"/>
+  <line x1="164" y1="510" x2="176" y2="510" stroke="#888" stroke-width="0.8"/>
+  <line x1="164" y1="537.5" x2="176" y2="537.5" stroke="#888" stroke-width="0.8"/>
+  <text x="183" y="528" text-anchor="start" font-size="11" fill="#666">5.0'</text>
+
+  <!-- Alley width: 20.0' -->
+  <line x1="525" y1="537.5" x2="525" y2="647.5" stroke="#888" stroke-width="0.8"/>
+  <line x1="519" y1="537.5" x2="531" y2="537.5" stroke="#888" stroke-width="0.8"/>
+  <line x1="519" y1="647.5" x2="531" y2="647.5" stroke="#888" stroke-width="0.8"/>
+  <text x="530" y="596" text-anchor="middle" font-size="12" fill="#666" font-weight="500" transform="rotate(90, 530, 596)">20.0'</text>
+
+  <!-- User-added lines go here -->
+  <g id="userLines"></g>
+
+  </g><!-- end translate -->
+
+</svg>
+</div>
+
+<div id="help-panel">
+  <div class="help-title">Controls</div>
+  <div class="help-section">
+    <div class="help-heading">Navigate</div>
+    Scroll wheel &mdash; Zoom in/out<br>
+    Click + drag &mdash; Pan
+  </div>
+  <div class="help-section">
+    <div class="help-heading">Add Line</div>
+    Click start point, then end point<br>
+    Auto-snaps to vertical/horizontal
+  </div>
+  <div class="help-section">
+    <div class="help-heading">Edit Lines</div>
+    Drag endpoint &mdash; Resize<br>
+    Drag line body &mdash; Move
+  </div>
+  <div class="help-section">
+    <div class="help-heading">Delete Line</div>
+    Click on a line to remove it
+  </div>
+  <div class="help-section">
+    <div class="help-heading">Export</div>
+    <kbd>Download Plan</kbd> &mdash; Save as PNG
+  </div>
+</div>
+<div id="status-bar">Scroll to zoom &middot; Drag to pan &middot; Drag endpoints to resize &middot; Drag lines to move</div>
+
+<script>
+(function() {
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.getElementById('planSvg');
+  var container = document.getElementById('svg-container');
+  var userLinesGroup = document.getElementById('userLines');
+  var statusBar = document.getElementById('status-bar');
+  var fenceLengthEl = document.getElementById('fenceLength');
+  var SCALE = 5.5;
+
+  // ViewBox state
+  var OX = 2470, OY = 2385;
+  var INIT = { x: 2400, y: 2370, w: 700, h: 760 };
+  var vb = { x: INIT.x, y: INIT.y, w: INIT.w, h: INIT.h };
+
+  function setVB() {
+    svg.setAttribute('viewBox', vb.x + ' ' + vb.y + ' ' + vb.w + ' ' + vb.h);
+  }
+
+  // Convert mouse event to local SVG coords (inside translate group)
+  function svgPt(e) {
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    var svgP = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { x: svgP.x - OX, y: svgP.y - OY };
+  }
+
+  // Wheel zoom (centered on cursor)
+  container.addEventListener('wheel', function(e) {
+    e.preventDefault();
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var svgP = pt.matrixTransform(svg.getScreenCTM().inverse());
+    var f = e.deltaY > 0 ? 1.1 : 0.9;
+    var nw = vb.w * f, nh = vb.h * f;
+    vb.x = svgP.x - (svgP.x - vb.x) / vb.w * nw;
+    vb.y = svgP.y - (svgP.y - vb.y) / vb.h * nh;
+    vb.w = nw; vb.h = nh;
+    setVB();
+  }, { passive: false });
+
+  // --- Mode ---
+  var mode = 'default'; // 'default', 'draw', 'delete'
+
+  function setMode(m) {
+    mode = m;
+    startPt = null;
+    removePreview();
+    document.getElementById('addLineBtn').classList.toggle('active', m === 'draw');
+    document.getElementById('editLineBtn').classList.toggle('active', m === 'default');
+    var db = document.getElementById('delLineBtn');
+    db.classList.remove('active', 'active-del');
+    if (m === 'delete') db.classList.add('active-del');
+    container.className = 'mode-' + m;
+    if (m === 'draw') statusBar.textContent = 'Click to set start point. Lines auto-snap to V/H.';
+    else if (m === 'delete') statusBar.textContent = 'Click on a line to delete it. Scroll to zoom.';
+    else statusBar.textContent = 'Scroll to zoom \u00b7 Drag to pan \u00b7 Drag endpoints to resize \u00b7 Drag lines to move';
+  }
+
+  window.toggleDrawMode = function() { setMode(mode === 'draw' ? 'default' : 'draw'); };
+  window.toggleEditMode = function() { setMode('default'); };
+  window.toggleDeleteMode = function() { setMode(mode === 'delete' ? 'default' : 'delete'); };
+
+  // --- Lines data ---
+  var lines = [];
+
+  function pxToFt(d) { return Math.abs(d) / SCALE; }
+
+  function lineLen(l) {
+    return l.dir === 'vertical' ? pxToFt(l.y2 - l.y1) : pxToFt(l.x2 - l.x1);
+  }
+
+  function fmtCost(n) {
+    return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function getTotalFt() {
+    var t = 0;
+    for (var i = 0; i < lines.length; i++) t += lineLen(lines[i]);
+    return t;
+  }
+
+  function updateTotal() {
+    var t = getTotalFt();
+    fenceLengthEl.textContent = "Total Fence: " + t.toFixed(1) + "'";
+    document.getElementById('estCost').textContent = "Est. Cost: $" + fmtCost(t * 100);
+  }
+
+  function updateElems(l) {
+    l.ln.setAttribute('x1', l.x1); l.ln.setAttribute('y1', l.y1);
+    l.ln.setAttribute('x2', l.x2); l.ln.setAttribute('y2', l.y2);
+    l.hit.setAttribute('x1', l.x1); l.hit.setAttribute('y1', l.y1);
+    l.hit.setAttribute('x2', l.x2); l.hit.setAttribute('y2', l.y2);
+    l.c1.setAttribute('cx', l.x1); l.c1.setAttribute('cy', l.y1);
+    l.c2.setAttribute('cx', l.x2); l.c2.setAttribute('cy', l.y2);
+    l.hc1.setAttribute('cx', l.x1); l.hc1.setAttribute('cy', l.y1);
+    l.hc2.setAttribute('cx', l.x2); l.hc2.setAttribute('cy', l.y2);
+    // Label
+    var ft = lineLen(l);
+    l.label.textContent = ft.toFixed(1) + "'";
+    var mx = (l.x1 + l.x2) / 2, my = (l.y1 + l.y2) / 2;
+    if (l.dir === 'vertical') {
+      l.label.setAttribute('x', mx - 8); l.label.setAttribute('y', my);
+      l.label.setAttribute('text-anchor', 'end');
+      l.label.setAttribute('transform', 'rotate(-90,' + (mx - 8) + ',' + my + ')');
+    } else {
+      l.label.setAttribute('x', mx); l.label.setAttribute('y', my - 6);
+      l.label.setAttribute('text-anchor', 'middle');
+      l.label.setAttribute('transform', '');
+    }
+  }
+
+  function makeLine(x1, y1, x2, y2, color) {
+    var dir = (x1 === x2) ? 'vertical' : 'horizontal';
+    var g = document.createElementNS(NS, 'g');
+    g.classList.add('user-line');
+
+    // Invisible wide hit target for line body
+    var hit = document.createElementNS(NS, 'line');
+    hit.setAttribute('stroke', 'transparent'); hit.setAttribute('stroke-width', '14');
+    hit.style.cursor = 'move';
+
+    // Visible line
+    var ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('stroke', color); ln.setAttribute('stroke-width', '2.5');
+    ln.style.pointerEvents = 'none';
+
+    // Visible endpoint dots
+    var c1 = document.createElementNS(NS, 'circle');
+    c1.setAttribute('r', '3.5'); c1.setAttribute('fill', color);
+    c1.style.pointerEvents = 'none';
+    var c2 = document.createElementNS(NS, 'circle');
+    c2.setAttribute('r', '3.5'); c2.setAttribute('fill', color);
+    c2.style.pointerEvents = 'none';
+
+    // Invisible larger hit circles for endpoints
+    var hc1 = document.createElementNS(NS, 'circle');
+    hc1.setAttribute('r', '8'); hc1.setAttribute('fill', 'transparent');
+    hc1.style.cursor = dir === 'vertical' ? 'ns-resize' : 'ew-resize';
+    var hc2 = document.createElementNS(NS, 'circle');
+    hc2.setAttribute('r', '8'); hc2.setAttribute('fill', 'transparent');
+    hc2.style.cursor = dir === 'vertical' ? 'ns-resize' : 'ew-resize';
+
+    // Dimension label
+    var label = document.createElementNS(NS, 'text');
+    label.setAttribute('font-size', '11'); label.setAttribute('fill', color);
+    label.setAttribute('font-weight', '500'); label.style.pointerEvents = 'none';
+
+    g.appendChild(hit); g.appendChild(ln);
+    g.appendChild(c1); g.appendChild(c2);
+    g.appendChild(label);
+    g.appendChild(hc1); g.appendChild(hc2);
+
+    var obj = { g:g, ln:ln, hit:hit, c1:c1, c2:c2, hc1:hc1, hc2:hc2, label:label,
+                x1:x1, y1:y1, x2:x2, y2:y2, color:color, dir:dir };
+    updateElems(obj);
+
+    // --- Endpoint drag ---
+    function epDown(which) {
+      return function(e) {
+        if (mode === 'delete') { e.stopPropagation(); return; }
+        if (mode !== 'default') return;
+        e.stopPropagation(); e.preventDefault();
+        drag = { line: obj, type: 'endpoint', which: which };
+      };
+    }
+    hc1.addEventListener('mousedown', epDown(1));
+    hc2.addEventListener('mousedown', epDown(2));
+
+    // --- Line body drag ---
+    hit.addEventListener('mousedown', function(e) {
+      if (mode === 'delete') { e.stopPropagation(); return; }
+      if (mode !== 'default') return;
+      e.stopPropagation(); e.preventDefault();
+      var pt = svgPt(e);
+      drag = { line: obj, type: 'move', sx: pt.x, sy: pt.y,
+               ox1: obj.x1, oy1: obj.y1, ox2: obj.x2, oy2: obj.y2 };
+    });
+
+    // --- Delete on click ---
+    function delClick(e) {
+      if (mode !== 'delete') return;
+      e.stopPropagation();
+      removeLine(obj);
+    }
+    hit.addEventListener('click', delClick);
+    hc1.addEventListener('click', delClick);
+    hc2.addEventListener('click', delClick);
+
+    // --- Hover highlight ---
+    function hoverIn() {
+      if (mode === 'delete') { ln.setAttribute('stroke-width', '4'); ln.setAttribute('stroke-opacity', '0.6'); }
+    }
+    function hoverOut() {
+      ln.setAttribute('stroke-width', '2.5'); ln.setAttribute('stroke-opacity', '1');
+    }
+    hit.addEventListener('mouseenter', hoverIn); hit.addEventListener('mouseleave', hoverOut);
+    hc1.addEventListener('mouseenter', hoverIn); hc1.addEventListener('mouseleave', hoverOut);
+    hc2.addEventListener('mouseenter', hoverIn); hc2.addEventListener('mouseleave', hoverOut);
+
+    userLinesGroup.appendChild(g);
+    lines.push(obj);
+    updateTotal();
+    return obj;
+  }
+
+  function removeLine(obj) {
+    obj.g.remove();
+    lines = lines.filter(function(l) { return l !== obj; });
+    updateTotal();
+  }
+
+  // --- Drag state ---
+  var drag = null;
+
+  // --- Pan state ---
+  var panning = false, panX = 0, panY = 0;
+
+  container.addEventListener('mousedown', function(e) {
+    if (mode === 'draw' || drag) return;
+    panning = true;
+    panX = e.clientX; panY = e.clientY;
+    container.classList.add('panning');
+  });
+
+  window.addEventListener('mousemove', function(e) {
+    // Handle drag
+    if (drag) {
+      var pt = svgPt(e);
+      var l = drag.line;
+      if (drag.type === 'move') {
+        var dx = pt.x - drag.sx, dy = pt.y - drag.sy;
+        l.x1 = drag.ox1 + dx; l.y1 = drag.oy1 + dy;
+        l.x2 = drag.ox2 + dx; l.y2 = drag.oy2 + dy;
+      } else {
+        if (drag.which === 1) {
+          if (l.dir === 'vertical') l.y1 = pt.y; else l.x1 = pt.x;
+        } else {
+          if (l.dir === 'vertical') l.y2 = pt.y; else l.x2 = pt.x;
+        }
+      }
+      updateElems(l);
+      updateTotal();
+      return;
+    }
+    // Handle pan
+    if (panning) {
+      var pt1 = svg.createSVGPoint(), pt2 = svg.createSVGPoint();
+      var ctm = svg.getScreenCTM().inverse();
+      pt1.x = panX; pt1.y = panY;
+      pt2.x = e.clientX; pt2.y = e.clientY;
+      var s1 = pt1.matrixTransform(ctm), s2 = pt2.matrixTransform(ctm);
+      vb.x -= (s2.x - s1.x); vb.y -= (s2.y - s1.y);
+      panX = e.clientX; panY = e.clientY;
+      setVB();
+    }
+  });
+
+  window.addEventListener('mouseup', function() {
+    drag = null;
+    panning = false;
+    container.classList.remove('panning');
+  });
+
+  // --- Draw mode ---
+  var startPt = null;
+  var preview = null;
+
+  function removePreview() {
+    if (preview) { preview.remove(); preview = null; }
+  }
+
+  function autoSnap(x1, y1, x2, y2) {
+    var dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+    if (dx >= dy) return { x2: x2, y2: y1, dir: 'horizontal' };
+    return { x2: x1, y2: y2, dir: 'vertical' };
+  }
+
+  svg.addEventListener('click', function(e) {
+    if (mode !== 'draw') return;
+    var pt = svgPt(e);
+    var color = document.getElementById('lineColor').value;
+
+    if (!startPt) {
+      startPt = pt;
+      statusBar.textContent = 'Click to set end point. Press Esc to cancel.';
+    } else {
+      var s = autoSnap(startPt.x, startPt.y, pt.x, pt.y);
+      // Skip zero-length lines
+      if (Math.abs(s.x2 - startPt.x) > 1 || Math.abs(s.y2 - startPt.y) > 1) {
+        makeLine(startPt.x, startPt.y, s.x2, s.y2, color);
+      }
+      startPt = null;
+      removePreview();
+      statusBar.textContent = 'Line added. Click to start another or toggle off.';
+    }
+  });
+
+  // Live preview while drawing
+  svg.addEventListener('mousemove', function(e) {
+    if (mode !== 'draw' || !startPt) return;
+    var pt = svgPt(e);
+    var color = document.getElementById('lineColor').value;
+    var s = autoSnap(startPt.x, startPt.y, pt.x, pt.y);
+
+    removePreview();
+    preview = document.createElementNS(NS, 'g');
+    preview.setAttribute('opacity', '0.5');
+    preview.style.pointerEvents = 'none';
+
+    var ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('x1', startPt.x); ln.setAttribute('y1', startPt.y);
+    ln.setAttribute('x2', s.x2); ln.setAttribute('y2', s.y2);
+    ln.setAttribute('stroke', color); ln.setAttribute('stroke-width', '2.5');
+
+    var pc1 = document.createElementNS(NS, 'circle');
+    pc1.setAttribute('cx', startPt.x); pc1.setAttribute('cy', startPt.y);
+    pc1.setAttribute('r', '3.5'); pc1.setAttribute('fill', color);
+
+    var pc2 = document.createElementNS(NS, 'circle');
+    pc2.setAttribute('cx', s.x2); pc2.setAttribute('cy', s.y2);
+    pc2.setAttribute('r', '3.5'); pc2.setAttribute('fill', color);
+
+    // Preview label
+    var ft = s.dir === 'vertical' ? pxToFt(s.y2 - startPt.y) : pxToFt(s.x2 - startPt.x);
+    var lbl = document.createElementNS(NS, 'text');
+    lbl.textContent = ft.toFixed(1) + "'";
+    lbl.setAttribute('font-size', '11'); lbl.setAttribute('fill', color);
+    lbl.setAttribute('font-weight', '500');
+    var mx = (startPt.x + s.x2) / 2, my = (startPt.y + s.y2) / 2;
+    if (s.dir === 'vertical') {
+      lbl.setAttribute('x', mx - 8); lbl.setAttribute('y', my);
+      lbl.setAttribute('text-anchor', 'end');
+      lbl.setAttribute('transform', 'rotate(-90,' + (mx - 8) + ',' + my + ')');
+    } else {
+      lbl.setAttribute('x', mx); lbl.setAttribute('y', my - 6);
+      lbl.setAttribute('text-anchor', 'middle');
+    }
+
+    preview.appendChild(ln); preview.appendChild(pc1);
+    preview.appendChild(pc2); preview.appendChild(lbl);
+    userLinesGroup.appendChild(preview);
+  });
+
+  // Escape cancels drawing
+  window.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && mode === 'draw') {
+      startPt = null;
+      removePreview();
+      statusBar.textContent = 'Cancelled. Click to set a new start point.';
+    }
+  });
+
+  // --- Download ---
+  window.downloadPlan = function() {
+    var clone = svg.cloneNode(true);
+    clone.removeAttribute('id');
+
+    // Remove invisible hit targets and hit circles
+    clone.querySelectorAll('[stroke="transparent"], [fill="transparent"]').forEach(function(el) {
+      el.remove();
+    });
+    // Remove any preview elements
+    clone.querySelectorAll('[opacity="0.5"]').forEach(function(el) {
+      el.remove();
+    });
+
+    // Re-enable pointer-events on visible elements (cosmetic cleanup)
+    clone.querySelectorAll('[style]').forEach(function(el) {
+      el.removeAttribute('style');
+    });
+
+    // Get totals
+    var totalFt = getTotalFt();
+    var totalCost = totalFt * 100;
+
+
+    // Add summary text block below the drawing
+    var tg = clone.querySelector('g[transform]');
+    var s1 = document.createElementNS(NS, 'text');
+    s1.setAttribute('x', '80'); s1.setAttribute('y', '695');
+    s1.setAttribute('font-size', '14'); s1.setAttribute('fill', '#222');
+    s1.setAttribute('font-weight', '600');
+    s1.textContent = "Total Fence Length: " + totalFt.toFixed(1) + "'";
+
+    var s2 = document.createElementNS(NS, 'text');
+    s2.setAttribute('x', '80'); s2.setAttribute('y', '715');
+    s2.setAttribute('font-size', '14'); s2.setAttribute('fill', '#2a7a2a');
+    s2.setAttribute('font-weight', '600');
+    s2.textContent = "Total Estimated Cost: $" + fmtCost(totalCost) + "  ($100.00/ft)";
+
+    tg.appendChild(s1);
+    tg.appendChild(s2);
+
+    // Set viewBox to show content area + summary with buffer
+    // Local content spans ~(20,75) to (535,648), summary at y=715
+    // Translated by (2470, 2385), so global: (2490,2460) to (3005,3100)
+    // With buffer: viewBox = "2400 2370 700 780"
+    clone.setAttribute('viewBox', '2400 2370 700 780');
+    clone.setAttribute('width', '800');
+    clone.setAttribute('height', '891');
+
+    // Render SVG to PNG via canvas
+    var pngW = 1600, pngH = 1782; // 2x of 800x891 for crisp output
+    clone.setAttribute('width', pngW);
+    clone.setAttribute('height', pngH);
+    var serializer = new XMLSerializer();
+    var svgStr = serializer.serializeToString(clone);
+    var svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    var svgUrl = URL.createObjectURL(svgBlob);
+    var img = new Image();
+    img.onload = function() {
+      var canvas = document.createElement('canvas');
+      canvas.width = pngW;
+      canvas.height = pngH;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pngW, pngH);
+      ctx.drawImage(img, 0, 0, pngW, pngH);
+      URL.revokeObjectURL(svgUrl);
+      canvas.toBlob(function(blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'fence_plan.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 'image/png');
+    };
+    img.src = svgUrl;
+  };
+
+  // Init
+  setVB();
+  setMode('draw');
+})();
+</script>
+
+</body>
+</html>
